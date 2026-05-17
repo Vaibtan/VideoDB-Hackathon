@@ -1,0 +1,36 @@
+# VeoCrew local infra: Temporal (dev server + Web UI) and Redis Streams bus.
+# Brought up via `./tasks.ps1 up`. The dev server keeps state in-memory — fine
+# for local; production uses Temporal Cloud (see IMPLEMENTATION-PLAN.md M5).
+name: veocrew
+
+services:
+  temporal:
+    image: temporalio/temporal:1.4.1
+    container_name: veocrew-temporal
+    command: server start-dev --ip 0.0.0.0 --ui-port 8233 --log-level warn
+    ports:
+      - "7233:7233"   # gRPC frontend (TEMPORAL_ADDRESS)
+      - "8233:8233"   # Web UI
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address", "localhost:7233"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: veocrew-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6380:6379"   # host 6380 to avoid clashing with other local Redis instances
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  redis-data:
